@@ -2,19 +2,25 @@ package com.example.orderservice.controller;
 
 import com.example.orderservice.model.Order;
 import com.example.orderservice.repository.OrderRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/orders")
+@Validated
 public class OrderController {
 
-    @Autowired
-    private OrderRepository orderRepository;
+    private final OrderRepository orderRepository;
+
+    public OrderController(OrderRepository orderRepository) {
+        this.orderRepository = orderRepository;
+    }
 
     @GetMapping
     public List<Order> getAllOrders() {
@@ -34,31 +40,43 @@ public class OrderController {
     }
 
     @PostMapping
-    public Order createOrder(@RequestBody Order order) {
-        order.setOrderDate(LocalDateTime.now());
-        order.setStatus("PENDING");
-        return orderRepository.save(order);
+    public ResponseEntity<Order> createOrder(@Valid @RequestBody Order order) {
+        try {
+            order.setOrderDate(LocalDateTime.now());
+            order.setStatus("PENDING");
+            Order savedOrder = orderRepository.save(order);
+            return ResponseEntity.ok(savedOrder);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().build();
+        }
     }
 
     @PutMapping("/{id}/status")
     public ResponseEntity<Order> updateOrderStatus(
             @PathVariable Long id,
-            @RequestParam String status) {
-        return orderRepository.findById(id)
-                .map(existingOrder -> {
-                    existingOrder.setStatus(status);
-                    return ResponseEntity.ok(orderRepository.save(existingOrder));
-                })
-                .orElse(ResponseEntity.notFound().build());
+            @RequestParam @Valid @NotNull(message = "Status cannot be null") String status) {
+        try {
+            return orderRepository.findById(id)
+                    .map(existingOrder -> {
+                        existingOrder.setStatus(status);
+                        return ResponseEntity.ok(orderRepository.save(existingOrder));
+                    })
+                    .orElse(ResponseEntity.notFound().build());
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().build();
+        }
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteOrder(@PathVariable Long id) {
-        return orderRepository.findById(id)
-                .map(order -> {
-                    orderRepository.delete(order);
-                    return ResponseEntity.ok().build();
-                })
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<Void> deleteOrder(@PathVariable Long id) {
+        try {
+            if (!orderRepository.existsById(id)) {
+                return ResponseEntity.notFound().build();
+            }
+            orderRepository.deleteById(id);
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().build();
+        }
     }
 }

@@ -1,20 +1,98 @@
 version: '3.8'
 
 services:
+  discovery-server:
+    image: eclipse-temurin:21-jre
+    container_name: discovery-server
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+    command: java -jar /app/discovery-server.jar
+    networks:
+      - ecommerce-network
+
   mysql:
     image: mysql:8.0
     container_name: ecommerce-mysql
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: rootpass
-      MYSQL_DATABASE: userdb
       MYSQL_USER: ecom
       MYSQL_PASSWORD: ecompass
+      MYSQL_DATABASE: userdb
     ports:
       - "3306:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - ecommerce-network
+
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    depends_on:
+      - mysql
+      - discovery-server
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DB: userdb
+      MYSQL_USER: ecom
+      MYSQL_PASSWORD: ecompass
+      EUREKA_HOST: discovery-server
+    ports:
+      - "8081:8081"
+    networks:
+      - ecommerce-network
+
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: Dockerfile
+    container_name: product-service
+    depends_on:
+      - mysql
+      - discovery-server
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DB: productdb
+      MYSQL_USER: ecom
+      MYSQL_PASSWORD: ecompass
+      EUREKA_HOST: discovery-server
+    ports:
+      - "8082:8082"
+    networks:
+      - ecommerce-network
+
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile
+    container_name: order-service
+    depends_on:
+      - mysql
+      - discovery-server
+      - user-service
+      - product-service
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DB: orderdb
+      MYSQL_USER: ecom
+      MYSQL_PASSWORD: ecompass
+      EUREKA_HOST: discovery-server
+    ports:
+      - "8083:8083"
+    networks:
+      - ecommerce-network
+
+networks:
+  ecommerce-network:
+    driver: bridge
 
 volumes:
   mysql-data:
